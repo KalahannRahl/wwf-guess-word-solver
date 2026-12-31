@@ -392,11 +392,11 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 #library p {color:#abc0dc}
 #library #wordStatus, #transferStatus {color:var(--green)}
 .word-entry {display:flex; gap:8px; margin-top:8px}
-#answer, #backup {width:100%; min-width:0; background:var(--surface2); color:var(--text); border:1px solid var(--border); padding:10px; border-radius:8px; font:16px monospace; text-transform:uppercase}
+#pin, #answer, #backup {width:100%; min-width:0; background:var(--surface2); color:var(--text); border:1px solid var(--border); padding:10px; border-radius:8px; font:16px monospace; text-transform:uppercase}
 #answer {letter-spacing:0.14em}
 #library button {min-height:44px}
 #library button:not(.solve-btn) {cursor:pointer; border-radius:8px; background:var(--surface2); color:var(--accent); border:1px solid var(--border); padding:8px 12px}
-#personalList {display:flex; flex-wrap:wrap; gap:6px; max-height:200px; overflow:auto; margin-top:8px}
+#sharedList, #personalList {display:flex; flex-wrap:wrap; gap:6px; max-height:200px; overflow:auto; margin-top:8px}
 #backup {margin-top:8px}
 .results-header {flex-wrap:wrap;gap:8px}
 .no-results {padding:18px 4px;color:#b4c5dc}
@@ -468,6 +468,25 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 
 <details class="card" id="library">
   <summary>Add Missing Word <span id="savedCount"></span></summary>
+  <section id="sharing" hidden>
+    <form id="connect">
+      <label for="pin">Shared library PIN</label>
+      <div class="word-entry">
+        <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" minlength="8" maxlength="16" required>
+        <button>Connect</button>
+      </div>
+    </form>
+    <div id="connected" hidden>
+      <p>New words save to the shared library. Tap a shared word to remove it for everyone.</p>
+      <div id="sharedList"></div>
+      <div class="word-entry" style="flex-wrap:wrap">
+        <button id="shareLocal">Copy local words to shared</button>
+        <button id="refreshShared">Refresh</button>
+        <button id="disconnect">Disconnect</button>
+      </div>
+    </div>
+    <p id="syncStatus" role="status"></p>
+  </section>
   <form id="saveWord">
     <label for="answer">What was the five-letter answer?</label>
     <div class="word-entry">
@@ -476,10 +495,11 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
     </div>
   </form>
   <p role="status" id="wordStatus"></p>
+  <p>Local copies on this device</p>
   <div id="personalList"></div>
-  <p>Saved in this browser only. Saved answers ending in S stay in play. Other clues still apply.</p>
+  <p>Saved answers ending in S stay in play. Other clues still apply.</p>
   <details id="transfer">
-    <summary>Back up or restore words</summary>
+    <summary>Back up or restore local words</summary>
     <p>Copy this list somewhere safe before clearing browser data or changing phones. To restore, paste a list and tap Merge.</p>
     <textarea id="backup" aria-label="Word backup" rows="3" spellcheck="false"></textarea>
     <div class="word-entry"><button id="copyWords">Copy list</button><button id="restoreWords">Merge</button></div>
@@ -587,7 +607,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 
     <div class="inst-section">
       <div class="inst-step-title"><span class="inst-step-num">6</span>Add Missing Word</div>
-      <div class="inst-body">If the game reveals an answer you couldn't find, tap <strong>Add Missing Word</strong>. Enter the five letters to check its score and save it in this browser.</div>
+      <div class="inst-body">If the game reveals an answer you couldn't find, tap <strong>Add Missing Word</strong>. Enter the five letters to check its score and save it. Connect with your PIN to save new words to the shared library. Use Copy local words to shared to bring over previous answers.</div>
     </div>
 
     <div class="inst-divider"></div>
@@ -863,6 +883,82 @@ const backup = document.getElementById('backup');
 const transferStatus = document.getElementById('transferStatus');
 const personalList = document.getElementById('personalList');
 let personalWords = [];
+let sharedList = null;
+let syncing = false;
+const el = id => document.getElementById(id);
+function displayShared(words) {
+  sharedList = words;
+  el('connected').hidden = !words;
+  el('connect').hidden = !!words;
+  el('saveButton').textContent = words ? 'Save shared' : 'Save word';
+  el('sharedList').replaceChildren();
+  for (const word of words || []) {
+    const button = document.createElement('button');
+    button.textContent = word + ' ×';
+    button.onclick = () => {
+      if (confirm('Remove ' + word + ' from the shared library for everyone? Local copies stay on each phone.'))
+        sync('remove', [word]);
+    };
+    el('sharedList').append(button);
+  }
+  updateCount();
+}
+function updateCount() {
+  el('savedCount').textContent = sharedList ? sharedList.length + ' shared' : personalWords.length + ' saved';
+  el('shareLocal').hidden = !personalWords.length;
+}
+async function sync(action, words, code) {
+  if (syncing) return false;
+  syncing = true;
+  const status = el('syncStatus');
+  el('sharing').inert = true;
+  el('saveButton').disabled = true;
+  try {
+    const response = await fetch('/api/library', {
+      cache:'no-store', signal:AbortSignal.timeout(12000),
+      ...(action ? {method:'POST', headers:{'Content-Type':'application/json','X-Library':'1'},
+        body:JSON.stringify({action,words,code})} : {})
+    });
+    if (response.status === 401) {
+      displayShared(null);
+      throw Error(action === 'unlock' ? 'Check your PIN.' : 'Please reconnect before sharing.');
+    }
+    if (response.status === 429) throw Error('Too many attempts. Wait a minute.');
+    if (response.status === 409) throw Error('Shared library full. Limit 500 words.');
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (action === 'unlock') {
+      const check = await fetch('/api/library', {cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if (!(await check.json()).words) throw Error('Allow cookies and reconnect.');
+    }
+    el('sharing').hidden = !data.enabled;
+    displayShared(data.words || null);
+    status.textContent = sharedList ? 'Connected · ' + sharedList.length + ' shared' : 'New words save on this device only.';
+    if (action && el('resultsCard').style.display !== 'none' && Number(el('scoreInput').value)>=24 && el('scoreInput').value%3===0) solve();
+    return true;
+  } catch (err) {
+    el('sharing').hidden = false;
+    status.textContent = err.name === 'Error' && err.message || 'Could not confirm sharing. Refresh when online.';
+    return false;
+  } finally {
+    el('sharing').inert = false;
+    el('saveButton').disabled = false;
+    syncing = false;
+  }
+}
+el('connect').onsubmit = event => {
+  event.preventDefault();
+  sync('unlock', undefined, el('pin').value);
+  el('pin').value = '';
+};
+el('disconnect').onclick = () => sync('lock');
+el('shareLocal').onclick = () => {
+  if (confirm('Copy all local words to the shared library and keep the originals here?'))
+    sync('add', personalWords);
+};
+el('refreshShared').onclick = () => sync();
+sync();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 function normalizeWords(values) {
   if (!Array.isArray(values) || !values.every(w => typeof w === 'string' && /^[A-Za-z]{5}$/.test(w)))
     throw new Error('Use five letters A–Z per word.');
@@ -871,7 +967,7 @@ function normalizeWords(values) {
   return words;
 }
 function renderLibrary() {
-  document.getElementById('savedCount').textContent = personalWords.length + ' saved';
+  updateCount();
   backup.value = personalWords.join(' ');
   personalList.textContent = '';
   for (const word of personalWords) {
@@ -916,7 +1012,7 @@ document.getElementById('saveWord').onsubmit = async event => {
     return;
   }
   const word = raw.toUpperCase();
-  if (personalWords.includes(word)) {
+  if (sharedList ? sharedList.includes(word) : personalWords.includes(word)) {
     wordStatus.textContent = word + ' is already saved.';
     return;
   }
@@ -931,7 +1027,12 @@ document.getElementById('saveWord').onsubmit = async event => {
       wordStatus.textContent = word + ' is already in the dictionary. Check your score (' + info.score + ' points) and clues.';
       return;
     }
-    saveLibrary([...personalWords, word]);
+    if (sharedList) {
+      if (!await sync('add', [word])) {
+        wordStatus.textContent = 'Shared save unconfirmed. Check the shared list.';
+        return;
+      }
+    } else saveLibrary([...personalWords, word]);
     wordStatus.textContent = word + ' saved · ' + info.score + ' points.' +
       (info.hidden ? ' Included even with the S filter on.' : '');
     answerInput.value = '';
