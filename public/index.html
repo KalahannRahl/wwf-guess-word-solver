@@ -490,6 +490,14 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
         <button id="refreshShared">Refresh</button>
         <button id="disconnect">Disconnect</button>
       </div>
+      <details id="sharedBackup" style="margin-top:12px">
+        <summary>Back up or restore shared words</summary>
+        <p>Keep a copy on your phone in case server storage is lost. To import a text file, paste its words into the local backup box, tap Merge, then copy local words to shared.</p>
+        <button id="exportShared">Download shared words</button>
+        <p>Saved on the same server for 7 days and 4 weeks. Restoring adds missing words and keeps current ones.</p>
+        <select aria-label="Saved word lists" id="historyChoice" style="width:100%;padding:10px;margin:8px 0;font-size:16px;background:var(--surface2);color:var(--text)"></select>
+        <button id="restoreShared">Restore missing words</button>
+      </details>
     </div>
     <p id="syncStatus" role="status"></p>
   </section>
@@ -893,8 +901,35 @@ let personalWords = [];
 let sharedList = null;
 let syncing = false;
 const el = id => document.getElementById(id);
-function displayShared(words) {
+let copies = [];
+function showCopies(entries) {
+  copies = entries;
+  const select = el('historyChoice');
+  select.replaceChildren();
+  entries.forEach((row,i) => select.add(new Option(row.kind + ' · ' +
+    new Date(row.saved).toLocaleDateString() + ' · ' + row.words.length + ' words', i)));
+  if (!entries.length) select.add(new Option('No copies yet'));
+  el('restoreShared').disabled = !entries.length;
+  el('exportShared').disabled = !sharedList?.length;
+}
+el('restoreShared').onclick = () => {
+  const row = copies[el('historyChoice').value];
+  if (!row || !sharedList) return;
+  const missing = row.words.filter(word => !sharedList.includes(word));
+  if (!missing.length) { el('syncStatus').textContent = 'All these words are already shared.'; return; }
+  if (confirm('Add ' + missing.length + ' missing words to the shared library?')) sync('add', missing);
+};
+el('exportShared').onclick = () => {
+  if (!sharedList?.length) return;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([sharedList.join('\n')+'\n'],{type:'text/plain'}));
+  link.download = 'shared-words-' + new Date().toISOString().slice(0,10) + '.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+function displayShared(words, history = []) {
   sharedList = words;
+  showCopies(history);
   el('connected').hidden = !words;
   el('connect').hidden = !!words;
   el('saveButton').textContent = words ? 'Save shared' : 'Save word';
@@ -939,7 +974,7 @@ async function sync(action, words, code) {
       if (!(await check.json()).words) throw Error('Allow cookies and reconnect.');
     }
     el('sharing').hidden = !data.enabled;
-    displayShared(data.words || null);
+    displayShared(data.words || null, data.copies);
     status.textContent = sharedList ? 'Connected · ' + sharedList.length + ' shared' : 'New words save on this device only.';
     if (action && el('resultsCard').style.display !== 'none' && Number(el('scoreInput').value)>=24 && el('scoreInput').value%3===0) solve();
     return true;
