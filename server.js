@@ -5,34 +5,6 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// ─── Stats DB ─────────────────────────────────────────────────────────────────
-const statsDb = new Database(path.join(__dirname, 'stats.db'));
-statsDb.exec(`
-  CREATE TABLE IF NOT EXISTS stats (
-    event TEXT PRIMARY KEY,
-    count INTEGER NOT NULL DEFAULT 0,
-    first_seen TEXT,
-    last_seen  TEXT
-  );
-  INSERT OR IGNORE INTO stats (event, count, first_seen, last_seen)
-    VALUES ('page_views', 0, datetime('now'), datetime('now'));
-  INSERT OR IGNORE INTO stats (event, count, first_seen, last_seen)
-    VALUES ('solves', 0, datetime('now'), datetime('now'));
-`);
-const incrStat = statsDb.prepare(`
-  UPDATE stats
-  SET count = count + 1, last_seen = datetime('now')
-  WHERE event = ?
-`);
-
-// Track page views on every HTML page load
-app.use((req, res, next) => {
-  if (req.method === 'GET' && (req.path === '/' || req.path === '/index.html')) {
-    incrStat.run('page_views');
-  }
-  next();
-});
-
 // ─── Letter values ────────────────────────────────────────────────────────────
 const LETTER_VALUES = {
   A:1,B:4,C:4,D:2,E:1,F:4,G:3,H:3,I:1,J:10,K:5,
@@ -137,6 +109,7 @@ function starterDictionary() {
 
 // ─── /api/solve ───────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '4mb' }));
+const sharedWords = require('./shared')(app);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Digital Asset Links — required for TWA / Google Play verification
@@ -159,7 +132,8 @@ function solve(req, res) {
   const extras = req.method === 'POST' ? req.body?.words : [];
   if (!Array.isArray(extras) || extras.length > 500 || !extras.every(validWord))
     return res.status(400).json({error: 'Use up to 500 five-letter words.'});
-  const personal = new Set(extras);
+  res.set('Cache-Control', 'no-store');
+  const personal = new Set([...extras, ...sharedWords(req)]);
   const {
     score,
     tlPositions = '',
@@ -248,7 +222,6 @@ function solve(req, res) {
   }
 
   const matched = Array.from(words).filter(matches);
-  incrStat.run('solves');
   matched.sort((a, b) => wordPriority(a) - wordPriority(b));
 
   // Group by sorted letter-value pattern
@@ -268,14 +241,6 @@ function solve(req, res) {
   const suggestions = recommend(matched, starterDictionary(), played, hiddenS);
   res.json({ total: matched.length, groups, hiddenS: hiddenS.length, ...suggestions });
 }
-
-// ─── /api/stats — usage counters ─────────────────────────────────────────────
-app.get('/api/stats', (req, res) => {
-  const rows = statsDb.prepare('SELECT event, count, first_seen, last_seen FROM stats').all();
-  const out = {};
-  for (const r of rows) out[r.event] = { count: r.count, first_seen: r.first_seen, last_seen: r.last_seen };
-  res.json(out);
-});
 
 // ─── /api/patterns — list valid breakdowns for a score ────────────────────────
 app.get('/api/patterns', (req, res) => {
