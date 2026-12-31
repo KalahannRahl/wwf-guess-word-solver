@@ -1,6 +1,6 @@
 # Word list review · 30 December 2026
 
-The original database at commit 1ec2af9 has 12,656 distinct five-letter entries. All use letters A–Z. The server now loads 875 additional entries plus two player-reported answers, **VIRGO** and **POOPY**, for 13,533 distinct words. The additions survive a database rebuild. The solver calculates 72 points for VIRGO and 75 for POOPY. Both use bonus positions 1 and 4. The original boards were unavailable.
+The original database at commit 1ec2af9 has 12,656 distinct five-letter entries. All use letters A–Z. The server now loads 875 additional entries plus two player-reported answers, **VIRGO** and **POOPY**, for 13,533 distinct words. The additions survive a database rebuild. The solver calculates 72 points for VIRGO and 75 for POOPY. The three Row 1 positions are 1, 3, 4 for VIRGO and 1, 4, 5 for POOPY. The original boards were unavailable.
 
 ## Where gaps come from
 
@@ -35,13 +35,17 @@ The server merges expanded.json with the original list at startup. All entries u
 3. Once the game reveals its answer, open **Add Missing Word**. Enter the five letters and tap **Save word**. The solver reports its expected score. Already-known words normally need no action. A saved S-ending answer overrides the S filter for that word alone.
 4. To move your own list, open **Back up or restore words** and copy it to a note. Paste the list on the other device and tap **Merge**. It keeps existing words and removes duplicates. Clearing the browser's site data removes local additions. A word can be removed by tapping its × and confirming.
 
+## Row 1 bonus positions
+
+Mark the three TL spots shown on the board, in any order. As in the [first solver](https://github.com/KalahannRahl/wwf-guess-word-solver/commit/a9a268e2f7970a82f9f3c3947a01284c989c0b7f), fewer than three marks leave the bonus filter off. The solver ranks by letter value, then reverse alphabetical order, then the first copy of a repeated letter. The three highest-ranked letters must occupy the marked positions. The first scores triple, the second double and the third stays at face value. The full sum is then tripled.
+
 ## Checks before release
 
-- Solve for 72 with positions 1 and 4. VIRGO must appear. With positions 2 and 3 it must disappear.
+- Solve for 72 with positions 1, 3, 4. VIRGO must appear. With positions 1, 4, 5 it must disappear.
 - JANKY should be recognized without saving it. Importing it again must not create a duplicate.
 - Check that ALIAS appears by default. Save BOOKS with the S toggle off and check that it appears at its score. Remove it and check it disappears again without a green S.
 - Mark both P tiles in PAPER yellow at score 60. SPILL must stay excluded.
-- Check POOPY at 75 with positions 1 and 4. It should appear in regular results.
+- Check POOPY at 75 with positions 1, 4, 5. It should appear in regular results. AKING matches 2, 4, 5 but must disappear for 2, 3, 4.
 - With EMOJI all green at 123 points, check that it appears exactly once.
 
 ## Smart starters
@@ -50,4 +54,4 @@ The three buttons are possible answers, in order of predicted usefulness. Each a
 
 Rank by the average number of survivors, then by the largest group left, then by the original result order. These numbers are estimates. They do not use the game’s answer history. The optional purple letter test comes from a shortlist of familiar five-distinct-letter dictionary words outside the answer set. It appears only when it separates all remaining answers or improves the average by at least one word, and at least two rows are free. It costs a guess.
 
-Run `node --test test/suggestions.test.js` to check the filter, feedback and ranking. With a clean board at 75 points and bonuses 1 and 4, the default list has 125 matches. The top recommendation is POACH. Showing the other 45 S endings gives 170 matches.
+Run `node --test test/suggestions.test.js` to check the filter, feedback and ranking. With empty guesses at 111 points, positions 1, 4, 5 and the S switch off, JEANS appears among eight regular matches and ABOUT is the optional letter test. Showing the ten filtered S endings gives 18 matches.

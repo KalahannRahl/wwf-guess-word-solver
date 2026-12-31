@@ -82,22 +82,8 @@ function letterPattern(word) {
   return word.toUpperCase().split('').map(lv).sort((a, b) => b - a).join('·');
 }
 
-// ─── Which positions are the top-3 highest-value letters ──────────────────────
-// Tiebreaker: reverse alpha (Z beats A), then leftmost position wins
-function top3Positions(word) {
-  const w = word.toUpperCase();
-  const ranked = w.split('').map((ch, i) => ({
-    i, v: lv(ch), a: ch.charCodeAt(0) - 65
-  }));
-  ranked.sort((a, b) => {
-    if (b.v !== a.v) return b.v - a.v;
-    if (b.a !== a.a) return b.a - a.a;
-    return a.i - b.i;
-  });
-  return new Set(ranked.slice(0, 3).map(r => r.i));
-}
-
-// Which positions get the TL (×3) and DL (×2) bonuses for display purposes
+// Row 1 has three markers. Use one ranking for the filter and tile highlights.
+// For ties use reverse alphabet, then the leftmost copy of the same letter.
 function bonusPositions(word) {
   const w = word.toUpperCase();
   const ranked = w.split('').map((ch, i) => ({
@@ -179,11 +165,11 @@ function solve(req, res) {
 
   const baseScore = targetScore / 3;
 
-  // Bonus position set — top-K letters must collectively land in these K positions
-  // tlPositions = comma-separated 0-indexed positions, e.g. "1,2,3"
-  const tlPosSet = tlPositions
-    ? new Set(tlPositions.split(',').map(Number).filter(n => n >= 0 && n <= 4))
-    : new Set();
+  // As in the original solver, a partial row says nothing about rank.
+  // Apply the lock only once all three distinct board positions are marked.
+  const positions = typeof tlPositions === 'string' ? tlPositions.split(',') : [];
+  const rowOne = positions.length === 3 && positions.every(p => /^[0-4]$/.test(p))
+    && new Set(positions).size === 3 ? new Set(positions.map(Number)) : null;
 
   // Letter filters
   // Each occurrence in mustInclude requires a separate copy in the answer.
@@ -211,12 +197,9 @@ function solve(req, res) {
     // ① Score check (fastest: arithmetic only)
     if (computeWordScore(word) !== baseScore) return false;
 
-    // ② Bonus position set — top-K letters must ALL be at the K marked positions
-    if (tlPosSet.size > 0) {
-      const ranked = word.split('').map((ch, i) => ({ i, v: lv(ch), a: ch.charCodeAt(0) - 65 }));
-      ranked.sort((a, b) => b.v !== a.v ? b.v - a.v : b.a !== a.a ? b.a - a.a : a.i - b.i);
-      const topK = ranked.slice(0, tlPosSet.size);
-      if (!topK.every(r => tlPosSet.has(r.i))) return false;
+    if (rowOne) {
+      const {tl, dl, t3} = bonusPositions(word);
+      if (!rowOne.has(tl) || !rowOne.has(dl) || !rowOne.has(t3)) return false;
     }
 
     // ③ Exact position filters (green tiles)

@@ -136,7 +136,13 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 .tl-hint {
   font-size:0.62rem; color:var(--muted); margin-bottom:10px; letter-spacing:0.05em;
 }
-.tl-slots { display:flex; gap:6px; }
+.tl-slots { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+#bonusCount {color:#c4b5fd;letter-spacing:.05em;font:600 .8rem Arial,sans-serif;white-space:nowrap;order:1}
+#bonusCount.ready {color:#55e8b4}
+#bonusHint, #partialNotice {font: .8rem/1.4 Arial,sans-serif; color:#bbcae2;margin-bottom:10px}
+#partialNotice {color:#fcd277}
+.tl-box {min-height:44px;padding:0}
+.tl-box:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 .tl-slot {
   flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
 }
@@ -151,7 +157,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 }
 .tl-box span { font-size:0.9rem; font-weight:900; line-height:1; }
 .tl-box:hover { border-color:var(--muted); }
-/* TL active = purple (highest value letter here) */
+/* All three board positions have equal status before solving. */
 .tl-box.tl-active {
   background:rgba(124,58,237,0.2); border-color:var(--accent2);
   color:#c4b5fd; box-shadow:0 0 12px rgba(124,58,237,0.4);
@@ -279,7 +285,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 }
 .tile.tl { background:rgba(124,58,237,0.22); border-color:var(--accent2); color:#c4b5fd; }
 .tile.dl { background:rgba(0,212,255,0.15);  border-color:var(--accent);  color:var(--accent); }
-.tile.t3 { background:rgba(100,116,139,0.15); border-color:#475569; color:#94a3b8; }
+.tile.t3 { background:rgba(245,158,11,0.16); border-color:var(--accent3); color:#ffd376; }
 .tile .tv { position:absolute; bottom:1px; right:2px; font-size:0.38rem; opacity:0.7; font-family:'Share Tech Mono',monospace; }
 .tile .bx { position:absolute; top:0; left:0; right:0; text-align:center; font-size:0.38rem; font-family:'Orbitron',sans-serif; opacity:0.85; }
 
@@ -443,8 +449,8 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 
 <!-- TL/DL Position Lock -->
 <div class="card">
-  <div class="card-title">Bonus Position Lock</div>
-  <div class="tl-hint">Tap the positions where the board shows bonus tiles. The top-N highest-value letters must all land in those N spots.</div>
+  <div class="card-title">Row 1 bonuses <span id="bonusCount" role="status">0 of 3</span></div>
+  <div id="bonusHint" aria-live="polite">Tap the three TL spots shown in the first row of your puzzle.</div>
   <div class="tl-slots" id="tlSlots"></div>
 </div>
 
@@ -491,6 +497,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 <!-- Results -->
 <div class="card" id="resultsCard" style="display:none;">
   <div class="card-title">Results</div>
+  <p id="partialNotice" hidden>Bonus filter off. Mark all three Row 1 positions and tap Solve.</p>
 
   <div id="startersWrap" style="display:none;margin-bottom:14px;">
     <div class="starter-label" id="starterLabel">Smart starters</div>
@@ -507,7 +514,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
     <div class="legend">
       <div class="legend-item"><div class="legend-dot legend-tl"></div>3&#xD7; TL</div>
       <div class="legend-item"><div class="legend-dot legend-dl"></div>2&#xD7; DL</div>
-      <div class="legend-item"><div class="legend-dot" style="background:#475569"></div>3&#xD7; 3rd</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--accent3)"></div>3rd spot</div>
     </div>
   </div>
   <button type="button" hidden id="showEndings" onclick="toggleExcludeS()"></button>
@@ -548,8 +555,8 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
     <div class="inst-section">
       <div class="inst-step-title"><span class="inst-step-num">2</span>Mark Bonus Positions</div>
       <div class="inst-body">
-        Row 1 of the board shows bonus tiles at specific positions (1–5). Tap each matching position button to mark it — tap again to clear it.
-        The solver then guarantees that your word's top-N highest-value letters all land in those N marked spots. This is your most powerful filter and should always be your first step.
+        Tap the <strong>three TL positions</strong> shown in Row 1, in any order. Tap again to deselect. The position filter starts at 3 of 3. With fewer than three, Solve uses the score and letter clues only.
+        <br><br>The three highest-ranked letters must occupy those spots. Purple scores triple, cyan scores double and gold marks the third spot at face value. Equal letter values use reverse alphabetical order, then the leftmost copy.
       </div>
     </div>
 
@@ -610,22 +617,6 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 <script>
 // ─── Letter values ───────────────────────────────────────────────────────────
 const LV = {A:1,B:4,C:4,D:2,E:1,F:4,G:3,H:3,I:1,J:10,K:5,L:2,M:4,N:2,O:1,P:4,Q:10,R:1,S:1,T:1,U:2,V:5,W:4,X:8,Y:3,Z:10};
-function lv(ch) { return LV[ch] || 1; }
-
-// ─── Bonus positions (TL=×3 goes to highest, DL=×2 to 2nd highest) ───────────
-// Tiebreaker: reverse alpha (Z beats A), then leftmost
-function bonusPositions(word) {
-  var ranked = word.split('').map(function(ch,i){
-    return {i:i, v:lv(ch), a:ch.charCodeAt(0)};
-  });
-  ranked.sort(function(a,b){
-    if (b.v!==a.v) return b.v-a.v;
-    if (b.a!==a.a) return b.a-a.a;
-    return a.i-b.i;
-  });
-  return {tl:ranked[0].i, dl:ranked[1].i};
-}
-
 // Default to filtering likely inflections, unless the final S is confirmed.
 var excludeS = true;
 
@@ -667,7 +658,9 @@ function buildTlSlots() {
     label.className = 'tl-slot-label';
     label.textContent = 'POS '+(i+1);
 
-    var box = document.createElement('div');
+    var box = document.createElement('button');
+    box.type = 'button';
+    box.setAttribute('aria-label', 'Bonus position '+(i+1));
     box.id = 'tl-'+i;
     updateTlBox(box, i);
     (function(idx){ box.onclick = function(){ cycleTlDl(idx); }; })(i);
@@ -679,19 +672,33 @@ function buildTlSlots() {
 }
 
 function updateTlBox(box, idx) {
-  if (posBonus[idx] === 'TL') {
-    box.className = 'tl-box tl-active';
-    box.innerHTML = '<span>'+(idx+1)+'</span>TL';
-  } else {
-    box.className = 'tl-box';
-    box.innerHTML = '<span>'+(idx+1)+'</span>';
-  }
+  const selected = posBonus[idx] === 'TL';
+  box.setAttribute('aria-pressed', String(selected));
+  box.className = selected ? 'tl-box tl-active' : 'tl-box';
+  box.innerHTML = '<span>'+(idx+1)+'</span>' + (selected ? 'TL' : '');
 }
 
 function cycleTlDl(idx) {
-  posBonus[idx] = posBonus[idx] === '' ? 'TL' : '';
-  var box = document.getElementById('tl-'+idx);
-  if (box) updateTlBox(box, idx);
+  const hint = document.getElementById('bonusHint');
+  if (!posBonus[idx] && posBonus.filter(Boolean).length === 3) {
+    hint.textContent = 'Three spots selected. Tap a marked spot to change it.';
+    return;
+  }
+  posBonus[idx] = posBonus[idx] ? '' : 'TL';
+  updateTlBox(document.getElementById('tl-'+idx), idx);
+  const count = posBonus.filter(Boolean).length;
+  const counter = document.getElementById('bonusCount');
+  counter.textContent = count+' of 3';
+  counter.classList.toggle('ready', count === 3);
+  hint.textContent = [
+    'Tap the three TL spots shown in the first row of your puzzle.',
+    'Tap two more TL spots to filter by position.',
+    'Tap one more TL spot to filter by position.',
+    'All three spots selected. Tap Solve to check your puzzle.'
+  ][count];
+  // Don't leave suggestions from a different board visible.
+  lastSearch++;
+  document.getElementById('resultsCard').style.display = 'none';
 }
 
 // ─── Guess rows ───────────────────────────────────────────────────────────────
@@ -1039,7 +1046,7 @@ async function solve() {
   var c = deriveConstraints();
 
   var params = new URLSearchParams({ score: targetScore });
-  if (markedPositions.length) params.set('tlPositions', markedPositions.join(','));
+  if (markedPositions.length === 3) params.set('tlPositions', markedPositions.join(','));
   c.greenPos.forEach(function(ch, i){ if (ch) params.set('pos'+i, ch); });
   c.notPos.forEach(function(letters, i){ if (letters.length) params.set('notPos'+i, letters.join('')); });
   if (c.mustHave.length)  params.set('mustInclude', c.mustHave);
@@ -1047,6 +1054,7 @@ async function solve() {
   if (excludeS) params.set('excludeS', '1');
 
   const requestId = ++lastSearch;
+  document.getElementById('partialNotice').hidden = !markedPositions.length || markedPositions.length === 3;
   const played = guessRows.map(row => row.word).filter(word => word.length === 5);
   if (played.length) params.set('played', played.join(','));
   document.getElementById('showEndings').hidden = true;
@@ -1142,7 +1150,7 @@ async function solve() {
           if (isTL || isDL || isT3) {
             var bx = document.createElement('span');
             bx.className = 'bx';
-            bx.textContent = isTL?'3\xD7':isDL?'2\xD7':'3\xD7';
+            bx.textContent = isTL?'3\xD7':isDL?'2\xD7':'3rd';
             tile.appendChild(bx);
           }
           tiles.appendChild(tile);
