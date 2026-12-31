@@ -189,7 +189,11 @@ app.get('/api/solve', (req, res) => {
     : new Set();
 
   // Letter filters
-  const mustIncArr = mustInclude.toUpperCase().split('').filter(Boolean);
+  // Each occurrence in mustInclude requires a separate copy in the answer.
+  const minimum = new Map();
+  for (const ch of mustInclude.toUpperCase())
+    minimum.set(ch, (minimum.get(ch) || 0) + 1);
+  const requiredCounts = [...minimum];
   const blockedSet = new Set([
     ...blocked.toUpperCase().split(''),
     ...mustExclude.toUpperCase().split('')
@@ -243,8 +247,10 @@ app.get('/api/solve', (req, res) => {
       if (notPosFilters[i].length && notPosFilters[i].includes(word[i])) { notPosOk = false; break; }
     if (!notPosOk) continue;
 
-    // ⑤ Must-include (yellow letters must appear somewhere in the word)
-    if (mustIncArr.some(ch => !word.includes(ch))) continue;
+    // ⑤ Minimum copies from green and yellow tiles in a single guess.
+    if (requiredCounts.some(([ch, n]) =>
+      n === 1 ? !word.includes(ch) : word.split(ch).length - 1 < n
+    )) continue;
 
     // ⑥ Blocked / must-exclude (grey tiles — letter not in word at all)
     if ([...word].some(ch => blockedSet.has(ch))) continue;

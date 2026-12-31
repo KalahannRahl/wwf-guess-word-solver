@@ -782,23 +782,31 @@ function buildTierKeyboard() {
 function deriveConstraints() {
   var greenPos  = [null,null,null,null,null];
   var notPos    = [[],[],[],[],[]];
-  var mustHave  = [];
+  var minimum = new Map();
   var excluded  = new Set();
 
   guessRows.forEach(function(row) {
+    var hits = new Map();
     for (var i = 0; i < 5; i++) {
       var ch = row.word[i];
       if (!ch) continue;
       var st = row.states[i];
       if      (st === 'green')  { greenPos[i] = ch; }
-      else if (st === 'yellow') { mustHave.push(ch); notPos[i].push(ch); }
-      else                      { excluded.add(ch); }
+      else if (st === 'yellow') { notPos[i].push(ch); }
+      else                      { excluded.add(ch); continue; }
+      hits.set(ch, (hits.get(ch) || 0) + 1);
     }
+    // The same copy can be revealed again in a later guess.
+    hits.forEach(function(count, ch) {
+      minimum.set(ch, Math.max(minimum.get(ch) || 0, count));
+    });
   });
 
-  // Don't exclude letters that also appear green or yellow anywhere
-  mustHave.forEach(function(ch){ excluded.delete(ch); });
-  greenPos.forEach(function(ch){ if (ch) excluded.delete(ch); });
+  var mustHave = '';
+  minimum.forEach(function(count, ch) {
+    excluded.delete(ch);
+    mustHave += ch.repeat(count);
+  });
 
   return { greenPos:greenPos, notPos:notPos, mustHave:mustHave, excluded:excluded };
 }
@@ -835,7 +843,7 @@ async function solve() {
   if (markedPositions.length) params.set('tlPositions', markedPositions.join(','));
   c.greenPos.forEach(function(ch, i){ if (ch) params.set('pos'+i, ch); });
   c.notPos.forEach(function(letters, i){ if (letters.length) params.set('notPos'+i, letters.join('')); });
-  if (c.mustHave.length)  params.set('mustInclude', Array.from(new Set(c.mustHave)).join(''));
+  if (c.mustHave.length)  params.set('mustInclude', c.mustHave);
   if (c.excluded.size)    params.set('mustExclude', Array.from(c.excluded).join(''));
   if (excludeS) params.set('excludeS', '1');
 
