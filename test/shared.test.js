@@ -45,7 +45,12 @@ test('private library, imports, limits, restart and backup recovery', async t =>
   fs.mkdirSync(copy);
   fs.copyFileSync(path.join(root,'shared-words.sqlite'),path.join(copy,'shared-words.sqlite'));
   await call({action:'remove',words:['BOOKS']},cookie);
-  assert.deepEqual(await read(await start(root),cookie),['JINXY']);
+  const restarted = await start(root);
+  assert.deepEqual(await read(restarted,cookie),['JINXY']);
+  assert.equal((await (await restarted()).json()).copies,undefined);
+  const copies = (await (await restarted(undefined,cookie)).json()).copies;
+  assert.deepEqual(copies.map(row=>row.kind).sort(),['Before removal','Daily','Weekly']);
+  assert.deepEqual(copies.find(row=>row.kind==='Before removal').words,expected);
   assert.deepEqual(await read(await start(copy),cookie),expected);
   assert.deepEqual(await read(await start(root,'28461235'),cookie),[]);
   for(let i=0;i<5;i++) assert.equal((await call({action:'unlock',code:'wrong'})).status,401);
