@@ -1,6 +1,6 @@
 # Word list review · 30 December 2026
 
-The original database at commit 1ec2af9 has 12,656 distinct five-letter entries. All use letters A–Z. The server now adds **VIRGO** when it loads the database, bringing the shared total to 12,657. This survives a database rebuild. The reported answer is from a player. Its calculated 72 points and bonus positions 1 and 4 come from the solver. The actual board was unavailable.
+The original database at commit 1ec2af9 has 12,656 distinct five-letter entries. All use letters A–Z. The server now adds **VIRGO** and **POOPY** when it loads the database, bringing the shared total to 12,658. This survives a database rebuild. Both were reported by a player. The solver calculates 72 points for VIRGO and 75 for POOPY. Both use bonus positions 1 and 4. The original boards were unavailable.
 
 ## Where gaps come from
 
@@ -20,11 +20,17 @@ Each comparison counts unique entries after splitting on whitespace, keeping fiv
 | [Tab Atkins word list](https://github.com/tabatkins/wordle-list) | 14,855 | 2,203 | Yes |
 | [English words, alphabetic list](https://github.com/dwyl/english-words) | 15,921 | 5,870 | Yes |
 
-The last two lists share 579 entries missing from the original solver, including VIRGO. The WWFRED masterlist has ten other candidates worth checking against actual puzzles. These are AFOAM, ASSED, BIRDY, EBOLA, JANKY, MIRID, NESTY, UGLIS, YOYOS and ZORCH. None of these lists establishes what the daily puzzle accepts. Only VIRGO was added to the shared list.
+## Expand Search
+
+The first comparison found 579 missing entries shared by Tab Atkins and English Words. One was VIRGO, leaving 578 after promotion. POOPY was absent from English Words but appeared in Collins 2019, Tab Atkins and [Wordnik](https://github.com/wordnik/wordlist).
+
+The optional panel now checks 875 extra words. Each appears in at least two of the six lists that contributed new words. These are WWFRED masterlist, Collins 2019, Words With Friends exercise, Tab Atkins, English Words and Wordnik. Wordnik contributed a comparison list of 11,846 unique five-letter entries after stripping surrounding quotes, including 284 outside the original database. See [Wordnik license](WORDNIK-LICENSE.txt).
+
+The snapshot in expanded.json excludes the shared answers. The server also excludes any matches already saved by this player. Frequency lists were excluded because they contain many names. The game may reject an extra word. To promote an answer the game confirms, use Add Missing Word.
 
 ## If a result is missing
 
-1. Try **Include -S words**. The default filter hides 3,336 entries, including ALIAS and JEANS.
+1. Tap **Expand Search** in Results. If needed, try **Include -S words**. The default filter hides 3,336 entries, including ALIAS and JEANS.
 2. Check the target score and bonus positions. Try the score alone, then add the clues back one row at a time.
 3. Once the game reveals its answer, open **Add Missing Word**. Enter the five letters and tap **Save word**. The solver reports its expected score. Already-known words normally need no action. A saved S-ending answer overrides the S filter for that word alone.
 4. To move your own list, open **Back up or restore words** and copy it to a note. Paste the list on the other device and tap **Merge**. It keeps existing words and removes duplicates. Clearing the browser's site data removes local additions. A word can be removed by tapping its × and confirming.
@@ -35,3 +41,5 @@ The last two lists share 579 entries missing from the original solver, including
 - Save JANKY, reload and check that it is still saved. Try solving at the score shown. A fresh browser should not include that addition.
 - Save ALIAS and check it appears with the S toggle off. Remove it and check it disappears again.
 - Mark both P tiles in PAPER yellow at score 60. SPILL must stay excluded.
+- Check POOPY at 75 with positions 1 and 4. It should appear in regular results.
+- With EMOJI all green at 123 points, check the extra panel. Save it, then check that the regular list includes it and the extra panel no longer repeats it.

@@ -114,7 +114,8 @@ function bonusPositions(word) {
 // ─── Word cache ───────────────────────────────────────────────────────────────
 let _words = null;
 // Answers observed in Guess Word but missing from the seeded dictionaries.
-const observedAnswers = new Set(['VIRGO']);
+const observedAnswers = new Set(['VIRGO', 'POOPY']);
+const widerWords = require('./expanded.json');
 const validWord = word => typeof word === 'string' && /^[A-Z]{5}$/.test(word);
 function allWords() {
   if (!_words) {
@@ -231,44 +232,51 @@ function solve(req, res) {
     .map(p => p ? p.toUpperCase().split('') : []);
 
   const words = personal.size ? new Set([...allWords(), ...personal]) : allWords();
-  const matched = [];
-
-  for (const word of words) {
+  function matches(word) {
     // ① Score check (fastest: arithmetic only)
-    if (computeWordScore(word) !== baseScore) continue;
+    if (computeWordScore(word) !== baseScore) return false;
 
     // Keep confirmed answers even if the S-ending heuristic would hide them.
-    if (filterS && hiddenEnding(word) && !personal.has(word) && !observedAnswers.has(word)) continue;
+    if (filterS && hiddenEnding(word) && !personal.has(word) && !observedAnswers.has(word)) return false;
 
     // ② Bonus position set — top-K letters must ALL be at the K marked positions
     if (tlPosSet.size > 0) {
       const ranked = word.split('').map((ch, i) => ({ i, v: lv(ch), a: ch.charCodeAt(0) - 65 }));
       ranked.sort((a, b) => b.v !== a.v ? b.v - a.v : b.a !== a.a ? b.a - a.a : a.i - b.i);
       const topK = ranked.slice(0, tlPosSet.size);
-      if (!topK.every(r => tlPosSet.has(r.i))) continue;
+      if (!topK.every(r => tlPosSet.has(r.i))) return false;
     }
 
     // ③ Exact position filters (green tiles)
     let posOk = true;
     for (let i = 0; i < 5; i++)
       if (posFilters[i] && word[i] !== posFilters[i]) { posOk = false; break; }
-    if (!posOk) continue;
+    if (!posOk) return false;
 
     // ④ Not-at-position (yellow tiles — letter present but not at this spot)
     let notPosOk = true;
     for (let i = 0; i < 5; i++)
       if (notPosFilters[i].length && notPosFilters[i].includes(word[i])) { notPosOk = false; break; }
-    if (!notPosOk) continue;
+    if (!notPosOk) return false;
 
     // ⑤ Minimum copies from green and yellow tiles in a single guess.
     if (requiredCounts.some(([ch, n]) =>
       n === 1 ? !word.includes(ch) : word.split(ch).length - 1 < n
-    )) continue;
+    )) return false;
 
     // ⑥ Blocked / must-exclude (grey tiles — letter not in word at all)
-    if ([...word].some(ch => blockedSet.has(ch))) continue;
+    if ([...word].some(ch => blockedSet.has(ch))) return false;
 
-    matched.push(word);
+    return true;
+  }
+
+  const matched = Array.from(words).filter(matches);
+  // Extra candidates never influence regular counts, rankings or smart starters.
+  let extra;
+  if (req.query.expand === '1') {
+    const regular = new Set(words);
+    extra = widerWords.filter(w => !regular.has(w) && matches(w));
+    extra.sort((a, b) => wordPriority(a) - wordPriority(b));
   }
 
   incrStat.run('solves');
@@ -288,7 +296,7 @@ function solve(req, res) {
 
   const starters = computeStarters(matched);
 
-  res.json({ total: matched.length, groups, starters });
+  res.json({ total: matched.length, groups, starters, extra });
 }
 
 // ─── /api/stats — usage counters ─────────────────────────────────────────────

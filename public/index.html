@@ -386,6 +386,45 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 #library button:not(.solve-btn) {cursor:pointer; border-radius:8px; background:var(--surface2); color:var(--accent); border:1px solid var(--border); padding:8px 12px}
 #personalList {display:flex; flex-wrap:wrap; gap:6px; max-height:200px; overflow:auto; margin-top:8px}
 #backup {margin-top:8px}
+/* Keep the optional search inside the results card. */
+.results-title {display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.results-title .card-title {flex:1;margin:0}
+#expandSearch {
+  display:inline-flex;align-items:center;justify-content:center;gap:0;
+  padding:10px 14px;min-height:44px;border-radius:12px;cursor:pointer;
+  background:linear-gradient(115deg,#251d48,#112c42);border:1px solid #5862a5;
+  color:#e1efff;font:700 .72rem 'Orbitron',sans-serif;letter-spacing:.04em
+}
+#expandSearch[hidden], #extraPanel[hidden] {display:none}
+#expandSearch svg {color:var(--accent);margin-right:6px}
+#expandSearch[aria-expanded=true], #expandSearch:hover {border-color:var(--accent)}
+#expandSearch:focus-visible,.extra-word:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+#extraPanel {margin-bottom:16px;border:1px solid #4d417d;background:linear-gradient(135deg,#211d3d,#131d34);padding:12px;border-radius:10px}
+#extraStatus {color:#dfd5ff;font:600 .82rem sans-serif;line-height:1.45}
+#extraWords {display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:6px;max-height:240px;overflow:auto}
+#extraWords:not(:empty) {margin-top:10px}
+.extra-word {border:1px solid #6651a2;border-radius:8px;background:#2c2450;color:#f3edff;min-height:44px;font:700 .77rem 'Orbitron',sans-serif;cursor:pointer}
+.extra-word:hover {border-color:#bcadff}
+#extraHint {margin-top:8px;font: .78rem/1.45 sans-serif;color:#c5c6df}
+.results-header {flex-wrap:wrap;gap:8px}
+.no-results {padding:18px 4px;color:#b4c5dc}
+@media(max-width:400px) {
+  .result-item {padding:9px 6px;gap:5px}
+  .result-num {min-width:14px}
+  .result-word {font-size:.8rem;letter-spacing:.025em}
+  .tile {width:23px}
+  .result-tiles {gap:2px}
+}
+.results-title, #extraPanel {font-family:Arial,sans-serif}
+#extraPanel button, #expandSearch {font-family:'Orbitron',Arial,sans-serif}
+#extraStatus,#extraHint {font-family:Arial,sans-serif}
+.results-header,.legend {row-gap:6px}
+.results-header .legend, .result-count, .starter-label, .group-count {color:#a5b6cf}
+@supports not (aspect-ratio:1) {
+  .legend-item, .legend-dot, .starter-chip, .group-count {margin-right:5px}
+  .group-wrap, .starter-chip, .result-count {margin-bottom:6px}
+}
+
 </style>
 </head>
 <body>
@@ -462,7 +501,20 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 
 <!-- Results -->
 <div class="card" id="resultsCard" style="display:none;">
-  <div class="card-title">Results</div>
+  <div class="results-title">
+    <div class="card-title">Results</div>
+    <button id="expandSearch" type="button" hidden aria-controls="extraPanel" aria-expanded="false">
+      <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/>
+      </svg>
+      <span id="expandLabel">Expand Search</span>
+    </button>
+  </div>
+  <section id="extraPanel" hidden aria-label="Expanded search">
+    <div id="extraStatus" role="status"></div>
+    <div id="extraWords"></div>
+    <p id="extraHint">These extra words may not be accepted by the game.</p>
+  </section>
 
   <div id="startersWrap" style="display:none;margin-bottom:14px;">
     <div class="starter-label" id="starterLabel">Smart starters for this candidate set:</div>
@@ -523,7 +575,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
     <div class="inst-section">
       <div class="inst-step-title"><span class="inst-step-num">3</span>Hit Solve</div>
       <div class="inst-body">
-        The app scans the full dictionary and returns every valid WWF word that hits your target score with the right letters in the right bonus spots.
+        The app scans its regular dictionary and returns each word that hits your target score with the right letters in the right bonus spots.
         Results are grouped by letter value pattern and sorted by most common letters first.
       </div>
     </div>
@@ -550,6 +602,11 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
     </div>
 
     <div class="inst-divider"></div>
+
+    <div class="inst-section">
+      <div class="inst-step-title"><span class="inst-step-num">6</span>Expand Search</div>
+      <div class="inst-body">Still missing an answer? Tap <strong>Expand Search</strong> in Results. The purple panel searches 875 extra words using the same score, bonuses, tile colours and S setting. Tap a word to fill a guess. Once the game confirms the answer, use <strong>Add Missing Word</strong> to keep it in your regular list.</div>
+    </div>
 
     <!-- Scoring -->
     <div class="inst-section">
@@ -864,7 +921,7 @@ function normalizeWords(values) {
 function renderLibrary() {
   document.getElementById('savedCount').textContent = personalWords.length + ' saved';
   backup.value = personalWords.join(' ');
-  personalList.replaceChildren();
+  personalList.textContent = '';
   for (const word of personalWords) {
     const remove = document.createElement('button');
     remove.textContent = word + ' ×';
@@ -965,7 +1022,41 @@ document.getElementById('scoreInput').addEventListener('input', function(){
 });
 
 // ─── Solve ───────────────────────────────────────────────────────────────────
-async function solve() {
+let lastSearch = 0;
+const expandButton = document.getElementById('expandSearch');
+const extraPanel = document.getElementById('extraPanel');
+function showExtras(open) {
+  extraPanel.hidden = !open;
+  expandButton.setAttribute('aria-expanded', String(open));
+  document.getElementById('expandLabel').textContent = open ? 'Hide Extras' : 'Expand Search';
+}
+expandButton.onclick = () => {
+  if (extraPanel.hidden) solve(true);
+  else showExtras(false);
+};
+function renderExtras(words) {
+  const status = document.getElementById('extraStatus');
+  const list = document.getElementById('extraWords');
+  list.textContent = '';
+  status.textContent = words.length ? words.length + (words.length === 1 ? ' extra match' : ' extra matches')
+    : 'No extra matches for these clues.';
+  document.getElementById('extraHint').hidden = !words.length;
+  for (const word of words) {
+    const chip = document.createElement('button');
+    chip.className = 'extra-word';
+    chip.textContent = word;
+    chip.onclick = () => {
+      const row = guessRows.find(r => !r.word);
+      if (!row) { status.textContent = 'All four guesses are full.'; return; }
+      row.word = word;
+      renderGuessRows();
+      document.getElementById('guessRows').scrollIntoView({block:'center'});
+    };
+    list.appendChild(chip);
+  }
+  showExtras(true);
+}
+async function solve(expand = false) {
   var scoreRaw = document.getElementById('scoreInput').value;
   var targetScore = parseInt(scoreRaw);
   if (!targetScore || isNaN(targetScore)) { alert('Please enter a score'); return; }
@@ -985,6 +1076,11 @@ async function solve() {
   if (c.excluded.size)    params.set('mustExclude', Array.from(c.excluded).join(''));
   if (excludeS) params.set('excludeS', '1');
 
+  const requestId = ++lastSearch;
+  if (expand) params.set('expand', '1');
+  showExtras(false);
+  expandButton.hidden = true;
+  document.getElementById('resultCount').textContent = '';
   var card    = document.getElementById('resultsCard');
   var content = document.getElementById('resultsContent');
   card.style.display = '';
@@ -997,11 +1093,15 @@ async function solve() {
       body: JSON.stringify({words: personalWords})
     } : {});
     var data = await res.json();
+    if (requestId !== lastSearch) return;
 
     if (data.error) {
       content.innerHTML = '<div class="error-msg">'+data.error+'</div>';
       return;
     }
+
+    expandButton.hidden = false;
+    if (expand) renderExtras(data.extra || []);
 
     // Starters
     if (data.starters && data.starters.length) {
@@ -1023,11 +1123,12 @@ async function solve() {
 
     // Count
     document.getElementById('resultCount').innerHTML =
-      'Found <span>'+data.total+'</span> word'+(data.total!==1?'s':'')+
+      (expand ? 'Regular · ' : 'Found ')+'<span>'+data.total+'</span> word'+(data.total!==1?'s':'')+
       ' in <span>'+data.groups.length+'</span> group'+(data.groups.length!==1?'s':'');
 
     if (data.total === 0) {
-      content.innerHTML = '<div class="no-results"><div class="icon">&#x1F52D;</div><div class="msg">No matches. Check the score, bonus positions and letter colours, or try including S endings.</div></div>';
+      document.getElementById('resultCount').textContent = 'No regular matches';
+      content.innerHTML = '<div class="no-results"><div class="icon">&#x1F52D;</div><div class="msg">Check the clues or try including S endings.</div></div>';
       const add = document.createElement('button');
       add.className = 'solve-btn';
       add.textContent = 'Add Missing Word';
@@ -1121,6 +1222,7 @@ async function solve() {
     }
 
   } catch(err) {
+    if (requestId !== lastSearch) return;
     content.innerHTML = '<div class="error-msg">Error: '+err.message+'</div>';
   }
 }
@@ -1137,7 +1239,7 @@ function closeInstructions() {
 
 // ─── Keyboard shortcuts ───────────────────────────────────────────────────────
 document.addEventListener('keydown', function(e){
-  if (library.contains(e.target)) return;
+  if (library.contains(e.target) || e.target.closest('button')) return;
   if (e.key==='Escape') closeInstructions();
   if (e.key==='Enter' && !document.getElementById('instructionsOverlay').classList.contains('open')) solve();
 });
