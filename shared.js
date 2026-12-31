@@ -20,6 +20,31 @@ module.exports = function shared(app, env = process.env) {
   const cookie = '__Host-wwf';
   const unlocked = req => (req.headers.cookie || '').split(/;\s*/).includes(cookie+'='+token);
   const read = db.prepare('SELECT word FROM library ORDER BY word').pluck();
+  // The history file shares the Railway volume. Downloads survive volume loss.
+  const history = new Database(join(dir, 'word-history.sqlite'));
+  history.exec('CREATE TABLE IF NOT EXISTS copies(kind TEXT, period INTEGER, saved TEXT, words TEXT, PRIMARY KEY(kind,period))');
+  const save = history.prepare('INSERT OR REPLACE INTO copies VALUES(?,?,?,?)');
+  const prune = history.prepare('DELETE FROM copies WHERE kind=? AND period<=?');
+  const list = history.prepare('SELECT kind, saved, words FROM copies ORDER BY saved DESC');
+  const capture = history.transaction((beforeRemoval=false) => {
+    const words = read.all();
+    const now = new Date();
+    const day = Math.floor(now.getTime()/86400000);
+    const week = Math.floor((day+3)/7);
+    for (const [kind,period,count] of [['Daily',day,7],['Weekly',week,4]]) {
+      prune.run(kind,period-count);
+      if (words.length) save.run(kind,period,now.toISOString(),JSON.stringify(words));
+    }
+    prune.run('Before removal',day-28);
+    if (beforeRemoval && words.length) save.run('Before removal',day,now.toISOString(),JSON.stringify(words));
+  });
+  const scheduled = () => {
+    try { capture(); } catch { console.error('Library history could not be saved'); }
+  };
+  scheduled();
+  const timer = setInterval(scheduled,3600000);
+  timer.unref();
+  const copies = () => list.all().map(row => ({...row,words:JSON.parse(row.words)}));
   const insert = db.prepare('INSERT OR IGNORE INTO library VALUES (?)');
   const remove = db.prepare('DELETE FROM library WHERE word=?');
   const full = new Error('Library full');
@@ -27,7 +52,7 @@ module.exports = function shared(app, env = process.env) {
     for (const word of words) insert.run(word);
     if (read.all().length > 500) throw full;
   });
-  const show = (req,res) => res.json({enabled:true, words:unlocked(req) ? read.all() : null});
+  const show = (req,res) => res.json({enabled:true, words:unlocked(req) ? read.all() : null, copies:unlocked(req) ? copies() : undefined});
   app.use(route, (_,res,next) => { res.set('Cache-Control','no-store'); next(); });
   app.get(route, show);
   const options = {httpOnly:true, secure:true, sameSite:'strict', path:'/'};
@@ -49,18 +74,19 @@ module.exports = function shared(app, env = process.env) {
       }
       failures = 0;
       res.cookie(cookie,token,{...options,maxAge:90*86400000});
-      return res.json({enabled:true, words:read.all()});
+      return res.json({enabled:true, words:read.all(), copies:copies()});
     }
     if (!unlocked(req)) return res.sendStatus(401);
     if (!Array.isArray(words) || !words.length || words.length > 500 ||
         !words.every(w => typeof w === 'string' && /^[A-Z]{5}$/.test(w))) return res.sendStatus(400);
-    if (action === 'remove' && words.length === 1) remove.run(words[0]);
+    if (action === 'remove' && words.length === 1) { capture(true); remove.run(words[0]); }
     else if (action === 'add') {
       try { add(words); } catch (err) {
         if (err === full) return res.sendStatus(409);
         throw err;
       }
     } else return res.sendStatus(400);
+    scheduled();
     show(req,res);
   });
   return req => unlocked(req) ? read.all() : [];
