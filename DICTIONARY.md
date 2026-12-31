@@ -1,6 +1,6 @@
 # Word list review · 30 December 2026
 
-The original database at commit 1ec2af9 has 12,656 distinct five-letter entries. All use letters A–Z. The server now adds **VIRGO** and **POOPY** when it loads the database, bringing the shared total to 12,658. This survives a database rebuild. Both were reported by a player. The solver calculates 72 points for VIRGO and 75 for POOPY. Both use bonus positions 1 and 4. The original boards were unavailable.
+The original database at commit 1ec2af9 has 12,656 distinct five-letter entries. All use letters A–Z. The server now loads 875 additional entries plus two player-reported answers, **VIRGO** and **POOPY**, for 13,533 distinct words. The additions survive a database rebuild. The solver calculates 72 points for VIRGO and 75 for POOPY. Both use bonus positions 1 and 4. The original boards were unavailable.
 
 ## Where gaps come from
 
@@ -20,17 +20,17 @@ Each comparison counts unique entries after splitting on whitespace, keeping fiv
 | [Tab Atkins word list](https://github.com/tabatkins/wordle-list) | 14,855 | 2,203 | Yes |
 | [English words, alphabetic list](https://github.com/dwyl/english-words) | 15,921 | 5,870 | Yes |
 
-## Expand Search
+## Dictionary additions
 
 The first comparison found 579 missing entries shared by Tab Atkins and English Words. One was VIRGO, leaving 578 after promotion. POOPY was absent from English Words but appeared in Collins 2019, Tab Atkins and [Wordnik](https://github.com/wordnik/wordlist).
 
-The optional panel now checks 875 extra words. Each appears in at least two of the six lists that contributed new words. These are WWFRED masterlist, Collins 2019, Words With Friends exercise, Tab Atkins, English Words and Wordnik. Wordnik contributed a comparison list of 11,846 unique five-letter entries after stripping surrounding quotes, including 284 outside the original database. See [Wordnik license](WORDNIK-LICENSE.txt).
+Every solve includes 875 additional words. Each appears in at least two of the six lists that contributed new words. These are WWFRED masterlist, Collins 2019, Words With Friends exercise, Tab Atkins, English Words and Wordnik. Wordnik contributed a comparison list of 11,846 unique five-letter entries after stripping surrounding quotes, including 284 outside the original database. See [Wordnik license](WORDNIK-LICENSE.txt).
 
-The snapshot in expanded.json excludes the shared answers. The server also excludes any matches already saved by this player. Frequency lists were excluded because they contain many names. The game may reject an extra word. To promote an answer the game confirms, use Add Missing Word.
+The server merges expanded.json with the original list at startup. All entries use the same score, bonus and clue checks. Personal additions that overlap are counted once. The game may reject some dictionary entries.
 
 ## If a result is missing
 
-1. Tap **Expand Search** in Results. If needed, try **Include -S words**. The default filter hides 3,336 entries, including ALIAS and JEANS.
+1. Try **Include -S words**. The default filter hides 3,421 entries, including ALIAS and JEANS.
 2. Check the target score and bonus positions. Try the score alone, then add the clues back one row at a time.
 3. Once the game reveals its answer, open **Add Missing Word**. Enter the five letters and tap **Save word**. The solver reports its expected score. Already-known words normally need no action. A saved S-ending answer overrides the S filter for that word alone.
 4. To move your own list, open **Back up or restore words** and copy it to a note. Paste the list on the other device and tap **Merge**. It keeps existing words and removes duplicates. Clearing the browser's site data removes local additions. A word can be removed by tapping its × and confirming.
@@ -38,8 +38,8 @@ The snapshot in expanded.json excludes the shared answers. The server also exclu
 ## Checks before release
 
 - Solve for 72 with positions 1 and 4. VIRGO must appear. With positions 2 and 3 it must disappear.
-- Save JANKY, reload and check that it is still saved. Try solving at the score shown. A fresh browser should not include that addition.
+- JANKY should be recognized without saving it. Importing it again must not create a duplicate.
 - Save ALIAS and check it appears with the S toggle off. Remove it and check it disappears again.
 - Mark both P tiles in PAPER yellow at score 60. SPILL must stay excluded.
 - Check POOPY at 75 with positions 1 and 4. It should appear in regular results.
-- With EMOJI all green at 123 points, check the extra panel. Save it, then check that the regular list includes it and the extra panel no longer repeats it.
+- With EMOJI all green at 123 points, check that it appears exactly once.

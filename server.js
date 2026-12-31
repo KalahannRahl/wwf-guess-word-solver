@@ -115,14 +115,14 @@ function bonusPositions(word) {
 let _words = null;
 // Answers observed in Guess Word but missing from the seeded dictionaries.
 const observedAnswers = new Set(['VIRGO', 'POOPY']);
-const widerWords = require('./expanded.json');
+const additionalWords = require('./expanded.json');
 const validWord = word => typeof word === 'string' && /^[A-Z]{5}$/.test(word);
 function allWords() {
   if (!_words) {
     const db = new Database(path.join(__dirname, 'words.db'), { readonly: true });
     _words = db.prepare('SELECT word FROM words').all().map(r => r.word.toUpperCase());
     db.close();
-    _words = [...new Set([..._words, ...observedAnswers])];
+    _words = [...new Set([..._words, ...observedAnswers, ...additionalWords])];
     console.log(`Loaded ${_words.length} words into memory`);
   }
   return _words;
@@ -271,14 +271,6 @@ function solve(req, res) {
   }
 
   const matched = Array.from(words).filter(matches);
-  // Extra candidates never influence regular counts, rankings or smart starters.
-  let extra;
-  if (req.query.expand === '1') {
-    const regular = new Set(words);
-    extra = widerWords.filter(w => !regular.has(w) && matches(w));
-    extra.sort((a, b) => wordPriority(a) - wordPriority(b));
-  }
-
   incrStat.run('solves');
   matched.sort((a, b) => wordPriority(a) - wordPriority(b));
 
@@ -296,7 +288,7 @@ function solve(req, res) {
 
   const starters = computeStarters(matched);
 
-  res.json({ total: matched.length, groups, starters, extra });
+  res.json({ total: matched.length, groups, starters });
 }
 
 // ─── /api/stats — usage counters ─────────────────────────────────────────────
