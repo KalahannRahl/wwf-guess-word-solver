@@ -95,7 +95,7 @@ a:hover { text-decoration: underline; }
 
   <h2>How the App Works</h2>
   <p>
-    All word-solving logic runs on our server. When you press <strong>Solve</strong>, your score and letter filters are sent as a simple request to our server, which returns matching words. <strong>No personal data is included in these requests</strong> — only the puzzle parameters you type in (a score number and optional letter positions).
+    When you tap Solve, the server checks your score, clues and any saved words. Adding a word sends it to the server to check its spelling against the dictionary and calculate its score. Your personal word list is stored in this browser. It is not added to the shared dictionary. You can remove entries or clear site data to delete the list.
   </p>
   <p>
     The app is a Progressive Web App (PWA) and caches a small set of static files on your device for offline loading. This cache contains only app shell files (HTML, CSS, icons) and no personal data.

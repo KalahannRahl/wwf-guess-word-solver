@@ -275,6 +275,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 .no-results { text-align:center; padding:40px 20px; color:var(--muted); }
 .no-results .icon { font-size:2rem; margin-bottom:8px; }
 .no-results .msg { font-size:0.78rem; letter-spacing:0.1em; }
+.no-results button { margin-top:14px; }
 .loading { text-align:center; padding:28px; color:var(--accent); font-family:'Orbitron',sans-serif; font-size:0.72rem; letter-spacing:0.2em; animation:pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.35} }
 .error-msg { color:var(--red); font-size:0.72rem; text-align:center; padding:16px; }
@@ -372,6 +373,19 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 .inst-tip { display:flex; align-items:flex-start; gap:8px; font-size:0.7rem; color:#94a3b8; line-height:1.55; }
 .inst-tip-icon { flex-shrink:0; font-size:0.85rem; }
 .inst-divider { height:1px; background:linear-gradient(to right,transparent,var(--border),transparent); margin:18px 0; }
+#library {font-size:0.88rem; line-height:1.45}
+#library summary {cursor:pointer; color:var(--accent); font-weight:bold}
+#savedCount {float:right; color:#abc0dc; font-weight:normal}
+#library p, #library form, #transfer {margin-top:12px}
+#library p {color:#abc0dc}
+#library #wordStatus, #transferStatus {color:var(--green)}
+.word-entry {display:flex; gap:8px; margin-top:8px}
+#answer, #backup {width:100%; min-width:0; background:var(--surface2); color:var(--text); border:1px solid var(--border); padding:10px; border-radius:8px; font:16px monospace; text-transform:uppercase}
+#answer {letter-spacing:0.14em}
+#library button {min-height:44px}
+#library button:not(.solve-btn) {cursor:pointer; border-radius:8px; background:var(--surface2); color:var(--accent); border:1px solid var(--border); padding:8px 12px}
+#personalList {display:flex; flex-wrap:wrap; gap:6px; max-height:200px; overflow:auto; margin-top:8px}
+#backup {margin-top:8px}
 </style>
 </head>
 <body>
@@ -424,7 +438,27 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
   </div>
 </div>
 
-<!-- Letter filter card removed — guess rows handle all letter constraints -->
+<details class="card" id="library">
+  <summary>Add Missing Word <span id="savedCount"></span></summary>
+  <form id="saveWord">
+    <label for="answer">What was the five-letter answer?</label>
+    <div class="word-entry">
+      <input id="answer" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="VIRGO" required>
+      <button class="solve-btn" id="saveButton">Save word</button>
+    </div>
+  </form>
+  <p role="status" id="wordStatus"></p>
+  <div id="personalList"></div>
+  <p>Saved in this browser only. Saved answers ending in S stay in play. Other clues still apply.</p>
+  <details id="transfer">
+    <summary>Back up or restore words</summary>
+    <p>Copy this list somewhere safe before clearing browser data or changing phones. To restore, paste a list and tap Merge.</p>
+    <textarea id="backup" aria-label="Word backup" rows="3" spellcheck="false"></textarea>
+    <div class="word-entry"><button id="copyWords">Copy list</button><button id="restoreWords">Merge</button></div>
+    <div role="status" id="transferStatus"></div>
+  </details>
+</details>
+
 
 <!-- Results -->
 <div class="card" id="resultsCard" style="display:none;">
@@ -811,6 +845,110 @@ function deriveConstraints() {
   return { greenPos:greenPos, notPos:notPos, mustHave:mustHave, excluded:excluded };
 }
 
+// Store only on this device. Never let one player's entries change another's results.
+const library = document.getElementById('library');
+const wordKey = 'wwf.personal.v1';
+const wordStatus = document.getElementById('wordStatus');
+const answerInput = document.getElementById('answer');
+const backup = document.getElementById('backup');
+const transferStatus = document.getElementById('transferStatus');
+const personalList = document.getElementById('personalList');
+let personalWords = [];
+function normalizeWords(values) {
+  if (!Array.isArray(values) || !values.every(w => typeof w === 'string' && /^[A-Za-z]{5}$/.test(w)))
+    throw new Error('Use five letters A–Z per word.');
+  const words = [...new Set(values.map(w => w.toUpperCase()))].sort();
+  if (words.length > 500) throw new Error('You can save up to 500 words.');
+  return words;
+}
+function renderLibrary() {
+  document.getElementById('savedCount').textContent = personalWords.length + ' saved';
+  backup.value = personalWords.join(' ');
+  personalList.replaceChildren();
+  for (const word of personalWords) {
+    const remove = document.createElement('button');
+    remove.textContent = word + ' ×';
+    remove.setAttribute('aria-label', 'Remove ' + word);
+    remove.onclick = () => {
+      if (!confirm('Remove ' + word + ' from your saved words?')) return;
+      try {
+        saveLibrary(personalWords.filter(w => w !== word));
+        wordStatus.textContent = word + ' removed.';
+      } catch (err) { wordStatus.textContent = err.message; }
+    };
+    personalList.appendChild(remove);
+  }
+}
+function loadLibrary() {
+  try {
+    personalWords = normalizeWords(JSON.parse(localStorage.getItem(wordKey) || '[]'));
+    renderLibrary();
+  } catch {
+    wordStatus.textContent = 'Cannot read saved words. Check browser storage.';
+  }
+}
+function saveLibrary(values) {
+  const words = normalizeWords(values);
+  try { localStorage.setItem(wordKey, JSON.stringify(words)); }
+  catch { throw new Error('Could not save. Please allow storage in this browser.'); }
+  personalWords = words;
+  renderLibrary();
+  if (document.getElementById('resultsCard').style.display !== 'none' &&
+      document.getElementById('scoreInput').value >= 24 &&
+      document.getElementById('scoreInput').value % 3 === 0) solve();
+}
+loadLibrary();
+window.addEventListener('storage', e => { if (e.key === wordKey || e.key === null) loadLibrary(); });
+document.getElementById('saveWord').onsubmit = async event => {
+  event.preventDefault();
+  const raw = answerInput.value.trim();
+  if (!/^[a-zA-Z]{5}$/.test(raw)) {
+    wordStatus.textContent = 'Enter exactly five letters A–Z.';
+    return;
+  }
+  const word = raw.toUpperCase();
+  if (personalWords.includes(word)) {
+    wordStatus.textContent = word + ' is already saved.';
+    return;
+  }
+  const button = document.getElementById('saveButton');
+  button.disabled = answerInput.disabled = true;
+  wordStatus.textContent = 'Checking ' + word + '…';
+  try {
+    const response = await fetch('/api/word?word=' + word);
+    if (!response.ok) throw new Error();
+    const info = await response.json();
+    if (info.known && !info.hidden) {
+      wordStatus.textContent = word + ' is already in the dictionary. Check your score (' + info.score + ' points) and clues.';
+      return;
+    }
+    saveLibrary([...personalWords, word]);
+    wordStatus.textContent = word + ' saved · ' + info.score + ' points.' +
+      (info.hidden ? ' Included even with the S filter on.' : '');
+    answerInput.value = '';
+  } catch (err) {
+    wordStatus.textContent = err.message.startsWith('Could not save') || err.message.startsWith('You can save')
+      ? err.message : 'Could not check the dictionary. Please try again online.';
+  } finally { button.disabled = answerInput.disabled = false; }
+};
+document.getElementById('copyWords').onclick = async () => {
+  backup.value = personalWords.join(' ');
+  try {
+    await navigator.clipboard.writeText(backup.value);
+    transferStatus.textContent = 'Copied. Paste the list into a note to keep it safe.';
+  } catch {
+    backup.focus(); backup.select();
+    transferStatus.textContent = 'Choose Copy to keep the selected words.';
+  }
+};
+document.getElementById('restoreWords').onclick = () => {
+  const oldCount = personalWords.length;
+  try {
+    saveLibrary([...personalWords, ...backup.value.trim().split(/[\s,]+/).filter(Boolean)]);
+    transferStatus.textContent = 'New words added · ' + (personalWords.length - oldCount);
+  } catch (err) { transferStatus.textContent = err.message; }
+};
+
 // ─── Score input validation ────────────────────────────────────────────────────
 document.getElementById('scoreInput').addEventListener('input', function(){
   var v = parseInt(this.value);
@@ -854,7 +992,10 @@ async function solve() {
   document.getElementById('startersWrap').style.display = 'none';
 
   try {
-    var res  = await fetch('/api/solve?'+params);
+    var res = await fetch('/api/solve?'+params, personalWords.length ? {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({words: personalWords})
+    } : {});
     var data = await res.json();
 
     if (data.error) {
@@ -886,7 +1027,12 @@ async function solve() {
       ' in <span>'+data.groups.length+'</span> group'+(data.groups.length!==1?'s':'');
 
     if (data.total === 0) {
-      content.innerHTML = '<div class="no-results"><div class="icon">&#x1F52D;</div><div class="msg">No words found for that score. Try adjusting filters.</div></div>';
+      content.innerHTML = '<div class="no-results"><div class="icon">&#x1F52D;</div><div class="msg">No matches. Check the score, bonus positions and letter colours, or try including S endings.</div></div>';
+      const add = document.createElement('button');
+      add.className = 'solve-btn';
+      add.textContent = 'Add Missing Word';
+      add.onclick = () => { library.open = true; answerInput.focus(); };
+      content.querySelector('.no-results').appendChild(add);
       return;
     }
 
@@ -991,6 +1137,7 @@ function closeInstructions() {
 
 // ─── Keyboard shortcuts ───────────────────────────────────────────────────────
 document.addEventListener('keydown', function(e){
+  if (library.contains(e.target)) return;
   if (e.key==='Escape') closeInstructions();
   if (e.key==='Enter' && !document.getElementById('instructionsOverlay').classList.contains('open')) solve();
 });

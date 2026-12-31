@@ -113,11 +113,15 @@ function bonusPositions(word) {
 
 // ─── Word cache ───────────────────────────────────────────────────────────────
 let _words = null;
+// Answers observed in Guess Word but missing from the seeded dictionaries.
+const observedAnswers = new Set(['VIRGO']);
+const validWord = word => typeof word === 'string' && /^[A-Z]{5}$/.test(word);
 function allWords() {
   if (!_words) {
     const db = new Database(path.join(__dirname, 'words.db'), { readonly: true });
     _words = db.prepare('SELECT word FROM words').all().map(r => r.word.toUpperCase());
     db.close();
+    _words = [...new Set([..._words, ...observedAnswers])];
     console.log(`Loaded ${_words.length} words into memory`);
   }
   return _words;
@@ -162,7 +166,26 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', '.well-known', 'assetlinks.json'));
 });
 
-app.get('/api/solve', (req, res) => {
+app.get('/api/word', (req, res) => {
+  const word = req.query.word;
+  if (!validWord(word)) return res.status(400).json({error: 'Enter five letters.'});
+  res.json({known: allWords().includes(word), score: computeWordScore(word) * 3,
+    hidden: hiddenEnding(word) && !observedAnswers.has(word)});
+});
+
+function hiddenEnding(word) {
+  return word.endsWith('S') && !/(SS|US|IS|OS)$/.test(word)
+    && word !== 'ATLAS' && word !== 'TAPAS';
+}
+
+// Keep the original GET API. Personal additions only affect the current request.
+app.post('/api/solve', solve);
+app.get('/api/solve', solve);
+function solve(req, res) {
+  const extras = req.method === 'POST' ? req.body?.words : [];
+  if (!Array.isArray(extras) || extras.length > 500 || !extras.every(validWord))
+    return res.status(400).json({error: 'Use up to 500 five-letter words.'});
+  const personal = new Set(extras);
   const {
     score,
     tlPositions = '',
@@ -200,16 +223,6 @@ app.get('/api/solve', (req, res) => {
   ].filter(Boolean));
   const filterS = excludeS === '1' || excludeS === 'true';
 
-  // Words ending in S that are NOT regular plurals/verb forms — kept even when filterS is on
-  // Covers: -SS (ABYSS, CLASS…), -US (BONUS, VIRUS…), -IS (AEGIS, BASIS…), -OS (CHAOS, ETHOS…)
-  // plus a small manual list for edge cases (-AS words, etc.)
-  const S_SAFE_SUFFIXES = ['SS', 'US', 'IS', 'OS'];
-  const S_SAFE_WORDS = new Set(['ATLAS', 'TAPAS']);
-  function isNonPluralS(word) {
-    for (const suf of S_SAFE_SUFFIXES) if (word.endsWith(suf)) return true;
-    return S_SAFE_WORDS.has(word);
-  }
-
   // Exact position filters (pos0–pos4) — from green tiles
   const posFilters = [pos0, pos1, pos2, pos3, pos4].map(p => p ? p.toUpperCase() : null);
 
@@ -217,15 +230,15 @@ app.get('/api/solve', (req, res) => {
   const notPosFilters = [notPos0, notPos1, notPos2, notPos3, notPos4]
     .map(p => p ? p.toUpperCase().split('') : []);
 
-  const words = allWords();
+  const words = personal.size ? new Set([...allWords(), ...personal]) : allWords();
   const matched = [];
 
   for (const word of words) {
     // ① Score check (fastest: arithmetic only)
     if (computeWordScore(word) !== baseScore) continue;
 
-    // ① S-ending filter (regular plurals are never puzzle answers; keep non-plural S-enders)
-    if (filterS && word.endsWith('S') && !isNonPluralS(word)) continue;
+    // Keep confirmed answers even if the S-ending heuristic would hide them.
+    if (filterS && hiddenEnding(word) && !personal.has(word) && !observedAnswers.has(word)) continue;
 
     // ② Bonus position set — top-K letters must ALL be at the K marked positions
     if (tlPosSet.size > 0) {
@@ -276,7 +289,7 @@ app.get('/api/solve', (req, res) => {
   const starters = computeStarters(matched);
 
   res.json({ total: matched.length, groups, starters });
-});
+}
 
 // ─── /api/stats — usage counters ─────────────────────────────────────────────
 app.get('/api/stats', (req, res) => {
