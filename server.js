@@ -128,33 +128,11 @@ function allWords() {
   return _words;
 }
 
-// ─── Smart starter suggestions ────────────────────────────────────────────────
-function computeStarters(candidates) {
-  if (candidates.length === 0) return [];
-
-  // Positional letter frequency across all candidates
-  const freq = [{},{},{},{},{}];
-  for (const word of candidates)
-    for (let i = 0; i < 5; i++)
-      freq[i][word[i]] = (freq[i][word[i]] || 0) + 1;
-
-  // Score each candidate by how often its letters appear at those positions
-  const scored = candidates.map(word => {
-    let score = 0;
-    for (let i = 0; i < 5; i++) score += freq[i][word[i]] || 0;
-    return { word, score };
-  });
-  scored.sort((a, b) => b.score - a.score || wordPriority(a.word) - wordPriority(b.word));
-
-  // Return top 6, de-duplicated by pattern
-  const seen = new Set();
-  const starters = [];
-  for (const { word } of scored) {
-    const pat = letterPattern(word);
-    if (!seen.has(pat)) { seen.add(pat); starters.push(word); }
-    if (starters.length >= 6) break;
-  }
-  return starters;
+const {hiddenEnding, recommend} = require('./suggestions');
+let dictionary;
+function starterDictionary() {
+  if (!dictionary) dictionary = new Set(allWords());
+  return dictionary;
 }
 
 // ─── /api/solve ───────────────────────────────────────────────────────────────
@@ -173,11 +151,6 @@ app.get('/api/word', (req, res) => {
   res.json({known: allWords().includes(word), score: computeWordScore(word) * 3,
     hidden: hiddenEnding(word) && !observedAnswers.has(word)});
 });
-
-function hiddenEnding(word) {
-  return word.endsWith('S') && !/(SS|US|IS|OS)$/.test(word)
-    && word !== 'ATLAS' && word !== 'TAPAS';
-}
 
 // Keep the original GET API. Personal additions only affect the current request.
 app.post('/api/solve', solve);
@@ -231,13 +204,12 @@ function solve(req, res) {
   const notPosFilters = [notPos0, notPos1, notPos2, notPos3, notPos4]
     .map(p => p ? p.toUpperCase().split('') : []);
 
+  // Exact final S overrides the default heuristic. Count only otherwise valid matches.
+  const hiddenS = [];
   const words = personal.size ? new Set([...allWords(), ...personal]) : allWords();
   function matches(word) {
     // ① Score check (fastest: arithmetic only)
     if (computeWordScore(word) !== baseScore) return false;
-
-    // Keep confirmed answers even if the S-ending heuristic would hide them.
-    if (filterS && hiddenEnding(word) && !personal.has(word) && !observedAnswers.has(word)) return false;
 
     // ② Bonus position set — top-K letters must ALL be at the K marked positions
     if (tlPosSet.size > 0) {
@@ -267,6 +239,11 @@ function solve(req, res) {
     // ⑥ Blocked / must-exclude (grey tiles — letter not in word at all)
     if ([...word].some(ch => blockedSet.has(ch))) return false;
 
+    if (filterS && posFilters[4] !== 'S' && hiddenEnding(word) &&
+        !personal.has(word) && !observedAnswers.has(word)) {
+      hiddenS.push(word);
+      return false;
+    }
     return true;
   }
 
@@ -286,9 +263,10 @@ function solve(req, res) {
     .map(([pattern, words]) => ({ pattern, words }))
     .sort((a, b) => b.words.length - a.words.length);
 
-  const starters = computeStarters(matched);
-
-  res.json({ total: matched.length, groups, starters });
+  const played = typeof req.query.played === 'string'
+    ? req.query.played.split(',').slice(0, 4).filter(validWord) : [];
+  const suggestions = recommend(matched, starterDictionary(), played, hiddenS);
+  res.json({ total: matched.length, groups, hiddenS: hiddenS.length, ...suggestions });
 }
 
 // ─── /api/stats — usage counters ─────────────────────────────────────────────

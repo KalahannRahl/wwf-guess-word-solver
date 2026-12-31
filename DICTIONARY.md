@@ -30,7 +30,7 @@ The server merges expanded.json with the original list at startup. All entries u
 
 ## If a result is missing
 
-1. Try **Include -S words**. The default filter hides 3,421 entries, including ALIAS and JEANS.
+1. Try **Include -S words**. The default filter hides 3,398 entries. ALIAS and JEANS remain visible. A green S in position five overrides this filter. The results button counts only S endings that fit every other clue.
 2. Check the target score and bonus positions. Try the score alone, then add the clues back one row at a time.
 3. Once the game reveals its answer, open **Add Missing Word**. Enter the five letters and tap **Save word**. The solver reports its expected score. Already-known words normally need no action. A saved S-ending answer overrides the S filter for that word alone.
 4. To move your own list, open **Back up or restore words** and copy it to a note. Paste the list on the other device and tap **Merge**. It keeps existing words and removes duplicates. Clearing the browser's site data removes local additions. A word can be removed by tapping its × and confirming.
@@ -39,7 +39,15 @@ The server merges expanded.json with the original list at startup. All entries u
 
 - Solve for 72 with positions 1 and 4. VIRGO must appear. With positions 2 and 3 it must disappear.
 - JANKY should be recognized without saving it. Importing it again must not create a duplicate.
-- Save ALIAS and check it appears with the S toggle off. Remove it and check it disappears again.
+- Check that ALIAS appears by default. Save BOOKS with the S toggle off and check that it appears at its score. Remove it and check it disappears again without a green S.
 - Mark both P tiles in PAPER yellow at score 60. SPILL must stay excluded.
 - Check POOPY at 75 with positions 1 and 4. It should appear in regular results.
 - With EMOJI all green at 123 points, check that it appears exactly once.
+
+## Smart starters
+
+The three buttons are possible answers, in order of predicted usefulness. Each answer in the filtered list gets equal weight. For each guess, simulate every possible answer, taking green letters first, then assigning yellows from unused copies. A guessed word that matches perfectly counts as one remaining match. Mixed plain and coloured copies use the solver’s existing minimum-count rule. Green in the last position can bring back filtered S endings.
+
+Rank by the average number of survivors, then by the largest group left, then by the original result order. These numbers are estimates. They do not use the game’s answer history. The optional purple letter test comes from a shortlist of familiar five-distinct-letter dictionary words outside the answer set. It appears only when it separates all remaining answers or improves the average by at least one word, and at least two rows are free. It costs a guess.
+
+Run `node --test test/suggestions.test.js` to check the filter, feedback and ranking. With a clean board at 75 points and bonuses 1 and 4, the default list has 125 matches. The top recommendation is POACH. Showing the other 45 S endings gives 170 matches.

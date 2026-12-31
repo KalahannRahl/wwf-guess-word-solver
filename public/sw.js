@@ -1,4 +1,4 @@
-const CACHE = 'ggw-v14';
+const CACHE = 'ggw-v15';
 const SHELL = [
   '/',
   '/index.html',

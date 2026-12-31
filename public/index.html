@@ -208,14 +208,26 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
 .reset-btn:hover { color:var(--red); border-color:var(--red); }
 
 /* ── Starters ── */
-.starter-label { font-size:0.62rem; color:var(--muted); margin-bottom:8px; letter-spacing:0.08em; }
-.starters { display:flex; flex-wrap:wrap; gap:6px; }
+.starter-label { font:600 .8rem Arial,sans-serif; margin-bottom:8px; }
+.starters {display:grid; grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .starter-chip {
-  background:var(--surface2); border:1px solid var(--border); border-radius:20px;
-  padding:4px 10px; font-size:0.68rem; color:var(--accent); cursor:pointer;
-  font-family:'Orbitron',sans-serif; letter-spacing:0.1em; transition:all 0.15s;
+  background:var(--surface2); border:1px solid var(--border); border-radius:10px;
+  min-height:44px; padding:6px 3px; font-size:clamp(.65rem,3.05vw,.82rem);
+  color:var(--text); cursor:pointer; font-family:'Orbitron',Arial,sans-serif;
+  font-weight:700; letter-spacing:.04em;
 }
-.starter-chip:hover { border-color:var(--accent); background:rgba(0,212,255,0.08); }
+.starters .starter-chip:first-child {
+  background:linear-gradient(115deg,#133548,#102541);border-color:var(--accent);color:var(--accent)
+}
+.starter-chip:hover, #showEndings:hover {border-color:var(--accent)}
+.starter-chip:disabled {cursor:default}
+#starterEstimate, #testHint {color:#b7c8df;font:.78rem/1.45 Arial,sans-serif;margin-top:7px}
+#letterTest:not([hidden]) {display:flex;align-items:center;border-top:1px solid var(--border);padding-top:10px;margin-top:10px}
+#testWord {color:#dfd4ff;background:#282048;border-color:#7757ba;min-width:82px;margin-right:12px}
+#testHint {margin:0}
+#showEndings {width:100%;border:1px solid #354866;min-height:44px;color:#beeaff;
+  border-radius:9px;background:var(--surface2);cursor:pointer;margin:2px 0 12px;padding:8px;font:600 .8rem Arial,sans-serif}
+#excludeSLabel {border:none;background:none;padding:8px 0;min-height:44px;font:inherit}
 
 /* ── Results ── */
 .results-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
@@ -444,12 +456,12 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
   <div class="tier-keyboard" id="tierKeyboard"></div>
   <div class="tier-legend" id="tierLegend"></div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">
-    <label id="excludeSLabel" style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.6rem;color:var(--muted);letter-spacing:0.08em;user-select:none;" title="Puzzle answers are rarely regular plurals. Toggle to include -S words anyway.">
-      <span id="excludeSToggle" onclick="toggleExcludeS()" style="display:inline-flex;width:34px;height:18px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);position:relative;cursor:pointer;transition:all 0.2s;flex-shrink:0;">
+    <button type="button" role="switch" aria-checked="false" onclick="toggleExcludeS()" id="excludeSLabel" style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.6rem;color:var(--muted);letter-spacing:0.08em;user-select:none;" title="Include all matching words ending in S.">
+      <span id="excludeSToggle" style="display:inline-flex;width:34px;height:18px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);position:relative;cursor:pointer;transition:all 0.2s;flex-shrink:0;">
         <span id="excludeSThumb" style="position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--muted);transition:all 0.2s;"></span>
       </span>
       INCLUDE -S WORDS
-    </label>
+    </button>
     <button class="reset-btn" onclick="clearGuesses()">CLEAR ALL</button>
   </div>
 </div>
@@ -481,8 +493,13 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
   <div class="card-title">Results</div>
 
   <div id="startersWrap" style="display:none;margin-bottom:14px;">
-    <div class="starter-label" id="starterLabel">Smart starters for this candidate set:</div>
+    <div class="starter-label" id="starterLabel">Smart starters</div>
     <div class="starters" id="starters"></div>
+    <p id="starterEstimate"></p>
+    <div id="letterTest" hidden>
+      <button type="button" id="testWord" class="starter-chip" aria-describedby="testHint"></button>
+      <p id="testHint"></p>
+    </div>
   </div>
 
   <div class="results-header">
@@ -493,6 +510,7 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
       <div class="legend-item"><div class="legend-dot" style="background:#475569"></div>3&#xD7; 3rd</div>
     </div>
   </div>
+  <button type="button" hidden id="showEndings" onclick="toggleExcludeS()"></button>
   <div id="resultsContent"></div>
 </div>
 
@@ -560,8 +578,8 @@ input[type="number"]:focus { border-color:var(--accent); box-shadow:var(--glow);
     <div class="inst-section">
       <div class="inst-step-title"><span class="inst-step-num">5</span>Narrow It Down</div>
       <div class="inst-body">
-        Between bonus positions and tile colours you'll usually be at 1–3 candidates by guess 3.
-        If an answer looks like a plural ending in <strong>-S</strong>, toggle <strong>INCLUDE -S WORDS</strong> on at the bottom of the guesses card — those words are hidden by default since puzzle answers are almost never regular plurals.
+        The first highlighted word is the possible answer expected to narrow the list most. The estimate assumes each remaining word is equally likely. A purple <strong>letter test</strong> can narrow the list further, but cannot be the answer. It costs a guess. Skip it on your last turn.
+        <br><br>Likely plurals and verb endings are hidden by default. Words like ALIAS and JEANS stay visible. A green S at the end always takes priority. Tap <strong>Include -S words</strong> to see all matching endings.
       </div>
     </div>
 
@@ -608,8 +626,7 @@ function bonusPositions(word) {
   return {tl:ranked[0].i, dl:ranked[1].i};
 }
 
-// ─── Include -S words toggle (default: S words excluded) ─────────────────────
-// excludeS=true means S words are hidden (the default); toggle turns them on
+// Default to filtering likely inflections, unless the final S is confirmed.
 var excludeS = true;
 
 function toggleExcludeS() {
@@ -617,6 +634,7 @@ function toggleExcludeS() {
   var thumb = document.getElementById('excludeSThumb');
   var toggle = document.getElementById('excludeSToggle');
   var label = document.getElementById('excludeSLabel');
+  label.setAttribute('aria-checked', String(!excludeS));
   if (!excludeS) { // toggle ON = showing S words
     toggle.style.background = 'rgba(16,185,129,0.25)';
     toggle.style.borderColor = 'var(--green)';
@@ -630,6 +648,9 @@ function toggleExcludeS() {
     thumb.style.background = 'var(--muted)';
     label.style.color = 'var(--muted)';
   }
+  if (document.getElementById('resultsCard').style.display !== 'none' &&
+      document.getElementById('scoreInput').value >= 24 &&
+      document.getElementById('scoreInput').value % 3 === 0) solve();
 }
 
 // ─── Bonus position lock — 2-state per position: '' | 'TL' ─────────────────
@@ -953,6 +974,57 @@ document.getElementById('scoreInput').addEventListener('input', function(){
 });
 
 // ─── Solve ───────────────────────────────────────────────────────────────────
+function chooseStarter(word) {
+  const row = guessRows.find(r => !r.word);
+  if (!row) return;
+  row.word = word;
+  renderGuessRows();
+  document.getElementById('guessRows').scrollIntoView({block:'center'});
+}
+
+function renderSuggestions(data) {
+  const endingButton = document.getElementById('showEndings');
+  endingButton.hidden = !data.hiddenS;
+  if (data.hiddenS) {
+    endingButton.textContent = 'Show ' + data.hiddenS + ' more ' +
+      (data.hiddenS === 1 ? 'word' : 'words') + ' ending in S';
+  }
+  if (!data.starters || !data.starters.length) return;
+  const emptyRows = guessRows.filter(r => !r.word).length;
+  if (!emptyRows) return;
+  const top = data.starters[0];
+  document.getElementById('startersWrap').style.display = '';
+  document.getElementById('starterLabel').textContent = data.total === 1 ?
+    'Only match' : (guessRows.some(r => r.word) ? 'Next guesses' : 'Smart starters');
+  const list = document.getElementById('starters');
+  list.textContent = '';
+  data.starters.forEach(word => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'starter-chip';
+    chip.textContent = word;
+    chip.onclick = () => chooseStarter(word);
+    list.appendChild(chip);
+  });
+  const estimate = document.getElementById('starterEstimate');
+  estimate.textContent = '';
+  if (data.averageLeft === 1) {
+    estimate.textContent = top + ' can narrow the list to one answer.';
+  } else if (data.averageLeft > 1) {
+    estimate.textContent = top + ' leaves about ' + data.averageLeft.toFixed(1) + ' matches on average.';
+  }
+  const test = data.letterTest;
+  const panel = document.getElementById('letterTest');
+  panel.hidden = !test || emptyRows < 2;
+  if (!panel.hidden) {
+    const button = document.getElementById('testWord');
+    button.textContent = test.word;
+    button.onclick = () => chooseStarter(test.word);
+    document.getElementById('testHint').textContent = 'Letter test only. ' +
+      (test.averageLeft === 1 ? 'Can narrow it to one.' : 'About ' + test.averageLeft.toFixed(1) + ' left on average.');
+  }
+}
+
 let lastSearch = 0;
 async function solve() {
   var scoreRaw = document.getElementById('scoreInput').value;
@@ -975,6 +1047,9 @@ async function solve() {
   if (excludeS) params.set('excludeS', '1');
 
   const requestId = ++lastSearch;
+  const played = guessRows.map(row => row.word).filter(word => word.length === 5);
+  if (played.length) params.set('played', played.join(','));
+  document.getElementById('showEndings').hidden = true;
   document.getElementById('resultCount').textContent = '';
   var card    = document.getElementById('resultsCard');
   var content = document.getElementById('resultsContent');
@@ -995,23 +1070,7 @@ async function solve() {
       return;
     }
 
-    // Starters
-    if (data.starters && data.starters.length) {
-      document.getElementById('startersWrap').style.display = '';
-      var sc = document.getElementById('starters');
-      sc.innerHTML = '';
-      data.starters.forEach(function(w){
-        var chip = document.createElement('div');
-        chip.className = 'starter-chip';
-        chip.textContent = w;
-        chip.onclick = function(){
-          for (var ri = 0; ri < guessRows.length; ri++) {
-            if (!guessRows[ri].word) { guessRows[ri].word = w; renderGuessRows(); break; }
-          }
-        };
-        sc.appendChild(chip);
-      });
-    }
+    renderSuggestions(data);
 
     // Count
     document.getElementById('resultCount').innerHTML =
@@ -1020,7 +1079,7 @@ async function solve() {
 
     if (data.total === 0) {
       document.getElementById('resultCount').textContent = 'No matches';
-      content.innerHTML = '<div class="no-results"><div class="icon">&#x1F52D;</div><div class="msg">Check the clues or try including S endings.</div></div>';
+      content.innerHTML = '<div class="no-results"><div class="icon">&#x1F52D;</div><div class="msg">Check the score, bonus positions and tile colours.</div></div>';
       const add = document.createElement('button');
       add.className = 'solve-btn';
       add.textContent = 'Add Missing Word';
