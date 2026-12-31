@@ -6,7 +6,7 @@ module.exports = function shared(app, env = process.env) {
   const pin = env.LIBRARY_PIN;
   const dir = env.RAILWAY_VOLUME_MOUNT_PATH;
   const route = '/api/library';
-  if (!dir || !/^\d{8,16}$/.test(pin || '')) {
+  if (!dir || !/^\d{4,16}$/.test(pin || '')) {
     app.get(route, (_, res) => res.set('Cache-Control','no-store').json({enabled:false}));
     return () => [];
   }
